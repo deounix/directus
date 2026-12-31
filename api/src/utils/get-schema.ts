@@ -43,6 +43,11 @@ export async function getSchema(options?: {
 		return cached;
 	}
 
+	// Waiting for the shared run while holding a connection can deadlock the pool, and uncommitted changes must not be cached
+	if (options?.database?.isTransaction) {
+		return await getDatabaseSchema(options.database, createInspector(options.database));
+	}
+
 	// No retry needed: if the leader dies, a waiting instance takes over once lease ends
 	try {
 		const { result: schema, leader } = await runExclusive(

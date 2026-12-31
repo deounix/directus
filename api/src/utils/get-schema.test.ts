@@ -70,6 +70,17 @@ describe('getSchema', () => {
 		expect(setMemorySchemaCache).toHaveBeenCalledExactlyOnceWith(SCHEMA);
 	});
 
+	test('reads the schema on the open transaction without joining an exclusive run or caching the result', async () => {
+		const select = vi.fn(() => ({ from: async () => [] }));
+		const trx = { select, isTransaction: true } as unknown as Knex;
+
+		await expect(getSchema({ database: trx })).resolves.toEqual(SCHEMA);
+
+		expect(select).toHaveBeenCalled();
+		expect(runExclusive).not.toHaveBeenCalled();
+		expect(setMemorySchemaCache).not.toHaveBeenCalled();
+	});
+
 	test('passes errors from the exclusive run through without retrying', async () => {
 		vi.mocked(runExclusive).mockRejectedValue(new Error('connection refused'));
 
