@@ -1,5 +1,5 @@
-import type { SchemaOverview } from '@directus/types';
-import { cloneDeep } from 'lodash-es';
+import type { CollectionOverview, SchemaOverview } from '@directus/types';
+import { cloneDeep, isObject } from 'lodash-es';
 
 export function freezeSchema(schema: SchemaOverview): Readonly<SchemaOverview> {
 	// freeze collections
@@ -30,8 +30,39 @@ export function freezeSchema(schema: SchemaOverview): Readonly<SchemaOverview> {
 
 export function unfreezeSchema(schema: Readonly<SchemaOverview>): SchemaOverview {
 	if (Object.isFrozen(schema)) {
-		return cloneDeep(schema);
+		return copySchema(schema);
 	} else {
 		return schema;
 	}
+}
+
+/** Runs on every request, so it copies the known shape instead of using the much slower `cloneDeep` for everything */
+function copySchema(schema: Readonly<SchemaOverview>): SchemaOverview {
+	const collections: SchemaOverview['collections'] = {};
+
+	for (const [collectionName, collection] of Object.entries(schema.collections)) {
+		const fields: CollectionOverview['fields'] = {};
+
+		for (const [fieldName, field] of Object.entries(collection.fields)) {
+			fields[fieldName] = {
+				...field,
+				defaultValue: isObject(field.defaultValue) ? cloneDeep(field.defaultValue) : field.defaultValue,
+				special: [...field.special],
+				validation: field.validation && cloneDeep(field.validation),
+			};
+		}
+
+		collections[collectionName] = { ...collection, fields };
+	}
+
+	const relations = schema.relations.map((relation) => ({
+		...relation,
+		schema: relation.schema && { ...relation.schema },
+		meta: relation.meta && {
+			...relation.meta,
+			one_allowed_collections: relation.meta.one_allowed_collections && [...relation.meta.one_allowed_collections],
+		},
+	}));
+
+	return { ...schema, collections, relations };
 }
